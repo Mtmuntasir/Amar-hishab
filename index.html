@@ -1,0 +1,1162 @@
+```html
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>আমার হিসাব - মাসিক আয়, খরচ ও সঞ্চয় ট্র্যাকার</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Hind Siliguri for crisp Bengali rendering -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js for Interactive Graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- html2canvas & jsPDF for crisp Bengali PDF Report with Graphs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Hind Siliguri"', 'sans-serif'],
+                    },
+                    colors: {
+                        emerald: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                            900: '#064e3b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Hind Siliguri', sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Smooth custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Animations */
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.25s ease-out forwards;
+        }
+
+        /* Off-screen PDF Print Container */
+        #pdf-report-container {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+            width: 794px; /* A4 width in pixels at 96 DPI */
+            background: #ffffff;
+            color: #1e293b;
+            padding: 36px;
+            z-index: -10;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased pb-24 md:pb-12">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+                        <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-slate-900 leading-tight">আমার হিসাব</h1>
+                    <p class="text-xs text-slate-500">সহজ মাসিক আয়-ব্যয় ও সঞ্চয়</p>
+                </div>
+            </div>
+
+            <!-- Month Selector & Actions -->
+            <div class="flex items-center gap-2">
+                <div class="relative flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                    <button id="prev-month-btn" title="আগের মাস" class="p-1.5 rounded-lg hover:bg-white text-slate-600 transition active:scale-95">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
+                    </button>
+                    <input type="month" id="month-selector" class="bg-transparent text-sm font-semibold text-slate-800 px-2 py-1 focus:outline-none cursor-pointer">
+                    <button id="next-month-btn" title="পরের মাস" class="p-1.5 rounded-lg hover:bg-white text-slate-600 transition active:scale-95">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                </div>
+
+                <!-- Backup/Settings Menu Button -->
+                <button id="open-backup-btn" title="ব্যাকআপ ও রিস্টোর" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition active:scale-95">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-5xl mx-auto px-4 pt-5 space-y-6">
+
+        <!-- Active Month Banner & PDF Export Button -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div>
+                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">মাসিক সারসংক্ষেপ</span>
+                <h2 id="display-month-title" class="text-lg sm:text-xl font-bold text-slate-800 mt-1">ডিসেম্বর ২০২৬-এর হিসাব</h2>
+            </div>
+            <button id="download-pdf-btn" class="inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm px-4 py-3 rounded-xl shadow-md transition active:scale-95 w-full sm:w-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
+                <span>মাসিক PDF রিপোর্ট ডাউনলোড করুন</span>
+            </button>
+        </div>
+
+        <!-- Summary Cards Grid -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <!-- Total Income -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-medium text-slate-500">মোট আয়</span>
+                    <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                    </span>
+                </div>
+                <p id="card-income" class="text-xl sm:text-2xl font-bold text-emerald-600">৳ ০</p>
+                <p class="text-xs text-slate-400 mt-1">এই মাসের সর্বমোট জমা</p>
+            </div>
+
+            <!-- Total Expense -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-medium text-slate-500">মোট খরচ</span>
+                    <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+                    </span>
+                </div>
+                <p id="card-expense" class="text-xl sm:text-2xl font-bold text-rose-600">৳ ০</p>
+                <p class="text-xs text-slate-400 mt-1">সকল খাতে মোট ব্যয়</p>
+            </div>
+
+            <!-- Total Savings / Net Balance -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-medium text-slate-500">মোট সঞ্চয় ও অবশিষ্ট</span>
+                    <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/></svg>
+                    </span>
+                </div>
+                <p id="card-savings" class="text-xl sm:text-2xl font-bold text-blue-600">৳ ০</p>
+                <p id="card-savings-sub" class="text-xs text-slate-400 mt-1">আলাদা সঞ্চয়: ৳ ০</p>
+            </div>
+
+            <!-- Savings Rate -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-medium text-slate-500">সঞ্চয়ের হার</span>
+                    <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M16 8l-8 8"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/></svg>
+                    </span>
+                </div>
+                <p id="card-rate" class="text-xl sm:text-2xl font-bold text-slate-800">০%</p>
+                <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div id="card-rate-bar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Quick Add Form + Charts Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left Column: Add Transaction Card (5 cols on lg) -->
+            <section class="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
+                <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <span class="w-2 h-5 bg-emerald-500 rounded-full"></span>
+                    নতুন হিসাব যোগ করুন
+                </h3>
+
+                <form id="transaction-form" class="space-y-4">
+                    <!-- Type Selector Tabs -->
+                    <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                        <button type="button" data-type="expense" class="type-tab py-2 px-3 rounded-lg text-sm font-semibold transition bg-white text-rose-600 shadow-sm">
+                            খরচ (-)
+                        </button>
+                        <button type="button" data-type="income" class="type-tab py-2 px-3 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+                            আয় (+)
+                        </button>
+                        <button type="button" data-type="savings" class="type-tab py-2 px-3 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+                            সঞ্চয় (★)
+                        </button>
+                    </div>
+                    <input type="hidden" id="tx-type" value="expense">
+
+                    <!-- Amount -->
+                    <div>
+                        <label for="tx-amount" class="block text-xs font-semibold text-slate-600 mb-1">টাকার পরিমাণ (৳) *</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-lg">৳</span>
+                            <input type="number" id="tx-amount" step="any" min="1" required placeholder="যেমন: ৫০০"
+                                class="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition">
+                        </div>
+                    </div>
+
+                    <!-- Category & Date Row -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="tx-category" class="block text-xs font-semibold text-slate-600 mb-1">খাত / ক্যাটাগরি *</label>
+                            <select id="tx-category" required
+                                class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition">
+                                <!-- Populated dynamically based on type -->
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="tx-date" class="block text-xs font-semibold text-slate-600 mb-1">তারিখ *</label>
+                            <input type="date" id="tx-date" required
+                                class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition">
+                        </div>
+                    </div>
+
+                    <!-- Note -->
+                    <div>
+                        <label for="tx-note" class="block text-xs font-semibold text-slate-600 mb-1">বিবরণ / নোট (ঐচ্ছিক)</label>
+                        <input type="text" id="tx-note" placeholder="যেমন: দুপুরের খাবার, রিকশা ভাড়া, মাসের বেতন..."
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition">
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submit-tx-btn"
+                        class="w-full py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-md shadow-rose-600/20 transition active:scale-[0.98] flex items-center justify-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        <span>খরচ যুক্ত করুন</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- Right Column: Interactive Charts (7 cols on lg) -->
+            <section class="lg:col-span-7 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Doughnut Chart: Expense Breakdown -->
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+                        <h3 class="text-sm font-bold text-slate-800 mb-1">খরচের খাতসমূহ</h3>
+                        <p class="text-xs text-slate-400 mb-3">কোন খাতে কত শতাংশ খরচ হয়েছে</p>
+                        <div class="relative flex-1 min-h-[210px] flex items-center justify-center">
+                            <canvas id="expenseDoughnutChart"></canvas>
+                            <div id="doughnut-empty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center p-4">
+                                <span class="text-2xl mb-1">📊</span>
+                                <p class="text-xs text-slate-400">এই মাসে এখনো কোনো খরচের তথ্য নেই</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bar Chart: Income vs Expense vs Savings -->
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+                        <h3 class="text-sm font-bold text-slate-800 mb-1">আয়, খরচ ও সঞ্চয়ের তুলনা</h3>
+                        <p class="text-xs text-slate-400 mb-3">মাসিক আর্থিক ভারসাম্য চিত্র</p>
+                        <div class="relative flex-1 min-h-[210px] flex items-center justify-center">
+                            <canvas id="comparisonBarChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Category-wise Progress Breakdown -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-bold text-slate-800">খাতভিত্তিক খরচের বিস্তারিত হিসাব</h3>
+                        <span id="category-total-badge" class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">মোট: ৳ ০</span>
+                    </div>
+                    <div id="category-breakdown-list" class="space-y-3">
+                        <!-- Dynamically rendered progress bars -->
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Transaction History Section -->
+        <section class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="text-base font-bold text-slate-800">লেনদেনের তালিকা</h3>
+                    <p id="tx-count-subtitle" class="text-xs text-slate-400">এই মাসের সকল আয়, খরচ ও সঞ্চয়ের বিবরণ</p>
+                </div>
+
+                <!-- Filter & Search -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="filter-type" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500">
+                        <option value="all">সব লেনদেন</option>
+                        <option value="expense">শুধু খরচ</option>
+                        <option value="income">শুধু আয়</option>
+                        <option value="savings">শুধু সঞ্চয়</option>
+                    </select>
+                    <input type="text" id="search-tx" placeholder="খুঁজুন (খাত বা নোট)..."
+                        class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:bg-white focus:outline-none focus:border-emerald-500 w-40 sm:w-48">
+                </div>
+            </div>
+
+            <!-- List Container -->
+            <div id="transaction-list" class="divide-y divide-slate-100">
+                <!-- Dynamically populated -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Backup / Restore Modal -->
+    <div id="backup-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-slide-up">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-800">ডাটা ব্যাকআপ ও রিস্টোর</h3>
+                <button id="close-backup-btn" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mb-5 leading-relaxed">
+                আপনার সব হিসাব আপনার ফোনের ব্রাউজারেই নিরাপদে সংরক্ষিত থাকে। তবে ফোন পরিবর্তন করলে বা ব্রাউজার ক্লিয়ার করলে ডাটা নিরাপদ রাখতে নিচে থেকে ব্যাকআপ ফাইল ডাউনলোড করে রাখতে পারেন।
+            </p>
+            <div class="space-y-3">
+                <button id="export-json-btn" class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-xl transition flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                    <span>ব্যাকআপ ফাইল ডাউনলোড (JSON)</span>
+                </button>
+
+                <label class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm rounded-xl transition flex items-center justify-center gap-2 cursor-pointer border border-slate-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                    <span>পূর্বের ব্যাকআপ রিস্টোর করুন</span>
+                    <input type="file" id="import-json-input" accept=".json" class="hidden">
+                </label>
+
+                <div class="pt-3 border-t border-slate-100">
+                    <button id="load-demo-btn" class="w-full py-2 px-3 text-xs font-semibold text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                        নমুনা (Demo) হিসাব লোড করে দেখুন
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden items-center gap-2 bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg">
+        <span id="toast-icon">✅</span>
+        <span id="toast-message">সফলভাবে সম্পন্ন হয়েছে</span>
+    </div>
+
+    <!-- Off-Screen Printable A4 PDF Report Layout (Rendered via html2canvas for 100% crisp Bengali) -->
+    <div id="pdf-report-container">
+        <div style="border-bottom: 2px solid #059669; padding-bottom: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end;">
+            <div>
+                <h1 style="font-size: 24px; font-weight: 700; color: #064e3b; margin: 0;">আমার হিসাব — মাসিক আর্থিক প্রতিবেদন</h1>
+                <p id="pdf-month-subtitle" style="font-size: 14px; color: #475569; margin: 4px 0 0 0;">মাস: ডিসেম্বর ২০২৬</p>
+            </div>
+            <div style="text-align: right;">
+                <p style="font-size: 11px; color: #64748b; margin: 0;">তৈরির তারিখ</p>
+                <p id="pdf-generated-date" style="font-size: 12px; font-weight: 600; color: #1e293b; margin: 2px 0 0 0;"></p>
+            </div>
+        </div>
+
+        <!-- PDF Summary Cards -->
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px;">
+            <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 12px;">
+                <p style="font-size: 12px; color: #065f46; margin: 0;">মোট আয়</p>
+                <p id="pdf-income" style="font-size: 18px; font-weight: 700; color: #059669; margin: 4px 0 0 0;">৳ ০</p>
+            </div>
+            <div style="background: #fff1f2; border: 1px solid #fecdd3; border-radius: 10px; padding: 12px;">
+                <p style="font-size: 12px; color: #9f1239; margin: 0;">মোট খরচ</p>
+                <p id="pdf-expense" style="font-size: 18px; font-weight: 700; color: #e11d48; margin: 4px 0 0 0;">৳ ০</p>
+            </div>
+            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px;">
+                <p style="font-size: 12px; color: #1e40af; margin: 0;">মোট সঞ্চয় ও অবশিষ্ট</p>
+                <p id="pdf-savings" style="font-size: 18px; font-weight: 700; color: #2563eb; margin: 4px 0 0 0;">৳ ০</p>
+            </div>
+            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px;">
+                <p style="font-size: 12px; color: #334155; margin: 0;">সঞ্চয়ের হার</p>
+                <p id="pdf-rate" style="font-size: 18px; font-weight: 700; color: #0f172a; margin: 4px 0 0 0;">০%</p>
+            </div>
+        </div>
+
+        <!-- PDF Charts Section -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 22px;">
+            <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; text-align: center;">
+                <h4 style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 8px 0;">খরচের খাতসমূহ (গ্রাফ)</h4>
+                <img id="pdf-doughnut-img" style="max-height: 190px; margin: 0 auto; display: block;" alt="Expense Chart">
+            </div>
+            <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; text-align: center;">
+                <h4 style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 8px 0;">আয়, খরচ ও সঞ্চয়ের তুলনা</h4>
+                <img id="pdf-bar-img" style="max-height: 190px; margin: 0 auto; display: block;" alt="Comparison Chart">
+            </div>
+        </div>
+
+        <!-- PDF Category Summary Table -->
+        <div style="margin-bottom: 22px;">
+            <h3 style="font-size: 14px; font-weight: 700; color: #0f172a; margin: 0 0 8px 0;">খাতভিত্তিক খরচের সারসংক্ষেপ</h3>
+            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <thead>
+                    <tr style="background: #f1f5f9; text-align: left;">
+                        <th style="padding: 8px; border: 1px solid #cbd5e1;">খরচের খাত</th>
+                        <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: right;">টাকার পরিমাণ</th>
+                        <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: right;">শতাংশ (%)</th>
+                    </tr>
+                </thead>
+                <tbody id="pdf-category-tbody"></tbody>
+            </table>
+        </div>
+
+        <!-- PDF Detailed Transactions Table -->
+        <div>
+            <h3 style="font-size: 14px; font-weight: 700; color: #0f172a; margin: 0 0 8px 0;">বিস্তারিত লেনদেনের তালিকা</h3>
+            <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+                <thead>
+                    <tr style="background: #f1f5f9; text-align: left;">
+                        <th style="padding: 7px; border: 1px solid #cbd5e1;">তারিখ</th>
+                        <th style="padding: 7px; border: 1px solid #cbd5e1;">ধরন</th>
+                        <th style="padding: 7px; border: 1px solid #cbd5e1;">খাত</th>
+                        <th style="padding: 7px; border: 1px solid #cbd5e1;">বিবরণ</th>
+                        <th style="padding: 7px; border: 1px solid #cbd5e1; text-align: right;">পরিমাণ</th>
+                    </tr>
+                </thead>
+                <tbody id="pdf-transactions-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // ১. কনফিগারেশন ও বাংলা ডাটা স্ট্রাকচার
+        // ==========================================
+        const STORAGE_KEY = 'amar_hishab_transactions_v1';
+
+        const BENGALI_MONTHS = [
+            'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন',
+            'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'
+        ];
+
+        const CATEGORIES = {
+            expense: [
+                { name: 'খাবার ও বাজার', color: '#f43f5e', icon: '🍛' },
+                { name: 'যাতায়াত ও ভাড়া', color: '#f97316', icon: '🚌' },
+                { name: 'বাসা ভাড়া ও বিল', color: '#8b5cf6', icon: '🏠' },
+                { name: 'মোবাইল ও ইন্টারনেট', color: '#06b6d4', icon: '📱' },
+                { name: 'পড়াশোনা ও বই', color: '#3b82f6', icon: '📚' },
+                { name: 'কেনাকাটা ও পোশাক', color: '#ec4899', icon: '🛍️' },
+                { name: 'চিকিৎসা ও ওষুধ', color: '#14b8a6', icon: '💊' },
+                { name: 'বিনোদন ও ঘুরাঘুরি', color: '#eab308', icon: '☕' },
+                { name: 'অন্যান্য খরচ', color: '#64748b', icon: '📦' }
+            ],
+            income: [
+                { name: 'বেতন / সম্মানী', color: '#10b981', icon: '💼' },
+                { name: 'টিউশনি', color: '#059669', icon: '🎓' },
+                { name: 'ফ্রিল্যান্সিং / ব্যবসা', color: '#0d9488', icon: '💻' },
+                { name: 'বাড়ি থেকে প্রাপ্ত', color: '#3b82f6', icon: '🏡' },
+                { name: 'বোনাস / উপহার', color: '#8b5cf6', icon: '🎁' },
+                { name: 'অন্যান্য আয়', color: '#64748b', icon: '💰' }
+            ],
+            savings: [
+                { name: 'মাসিক ডিপিএস (DPS)', color: '#2563eb', icon: '🏦' },
+                { name: 'জরুরি তহবিল (Emergency)', color: '#0284c7', icon: '🛡️' },
+                { name: 'বিকাশ/নগদ সেভিংস', color: '#db2777', icon: '📲' },
+                { name: 'লক্ষ্যভিত্তিক সঞ্চয়', color: '#7c3aed', icon: '🎯' },
+                { name: 'অন্যান্য সঞ্চয়', color: '#475569', icon: '🪙' }
+            ]
+        };
+
+        // ইংরেজি সংখ্যাকে বাংলা সংখ্যায় রূপান্তর
+        function toBnDigits(numOrStr) {
+            const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+            return String(numOrStr).replace(/\d/g, d => bnDigits[d]);
+        }
+
+        // টাকা ফরম্যাটিং (যেমন: ৳ ১২,৫০০)
+        function formatCurrency(amount) {
+            const formatted = Math.round(Number(amount) || 0).toLocaleString('en-IN');
+            return '৳ ' + toBnDigits(formatted);
+        }
+
+        // তারিখ বাংলায় ফরম্যাট (YYYY-MM-DD -> ১৫ ডিসেম্বর ২০২৬)
+        function formatBnDate(dateStr) {
+            if (!dateStr) return '';
+            const [y, m, d] = dateStr.split('-');
+            const monthName = BENGALI_MONTHS[parseInt(m, 10) - 1] || '';
+            return `${toBnDigits(parseInt(d, 10))} ${monthName} ${toBnDigits(y)}`;
+        }
+
+        // মাস ফরম্যাট (YYYY-MM -> ডিসেম্বর ২০২৬)
+        function formatBnMonth(ymStr) {
+            if (!ymStr) return '';
+            const [y, m] = ymStr.split('-');
+            const monthName = BENGALI_MONTHS[parseInt(m, 10) - 1] || '';
+            return `${monthName} ${toBnDigits(y)}`;
+        }
+
+        // ==========================================
+        // ২. স্টেট ও লোকাল স্টোরেজ ম্যানেজমেন্ট
+        // ==========================================
+        let transactions = [];
+        let doughnutChart = null;
+        let barChart = null;
+
+        function loadTransactions() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                transactions = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                console.error('ডাটা লোড করতে সমস্যা হয়েছে:', e);
+                transactions = [];
+            }
+        }
+
+        function saveTransactions() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+            } catch (e) {
+                showToast('ডাটা সেভ করতে সমস্যা হয়েছে!', '⚠️');
+            }
+        }
+
+        function showToast(msg, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = msg;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2800);
+        }
+
+        // ==========================================
+        // ৩. UI ইনিশিয়ালাইজেশন ও ফর্ম লজিক
+        // ==========================================
+        const monthSelector = document.getElementById('month-selector');
+        const txTypeInput = document.getElementById('tx-type');
+        const txCategorySelect = document.getElementById('tx-category');
+        const txDateInput = document.getElementById('tx-date');
+        const submitTxBtn = document.getElementById('submit-tx-btn');
+
+        function initDefaultDates() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            
+            monthSelector.value = `${yyyy}-${mm}`;
+            txDateInput.value = `${yyyy}-${mm}-${dd}`;
+        }
+
+        function populateCategories(type) {
+            const list = CATEGORIES[type] || [];
+            txCategorySelect.innerHTML = list.map(cat => 
+                `<option value="${cat.name}">${cat.icon} ${cat.name}</option>`
+            ).join('');
+        }
+
+        // লেনদেনের ধরন (খরচ / আয় / সঞ্চয়) পরিবর্তন
+        document.querySelectorAll('.type-tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const selectedType = btn.dataset.type;
+                txTypeInput.value = selectedType;
+
+                // ট্যাব স্টাইল আপডেট
+                document.querySelectorAll('.type-tab').forEach(t => {
+                    t.className = 'type-tab py-2 px-3 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+                });
+
+                if (selectedType === 'expense') {
+                    btn.className = 'type-tab py-2 px-3 rounded-lg text-sm font-semibold transition bg-white text-rose-600 shadow-sm';
+                    submitTxBtn.className = 'w-full py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-md shadow-rose-600/20 transition active:scale-[0.98] flex items-center justify-center gap-2';
+                    submitTxBtn.querySelector('span').textContent = 'খরচ যুক্ত করুন';
+                } else if (selectedType === 'income') {
+                    btn.className = 'type-tab py-2 px-3 rounded-lg text-sm font-semibold transition bg-white text-emerald-600 shadow-sm';
+                    submitTxBtn.className = 'w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md shadow-emerald-600/20 transition active:scale-[0.98] flex items-center justify-center gap-2';
+                    submitTxBtn.querySelector('span').textContent = 'আয় যুক্ত করুন';
+                } else {
+                    btn.className = 'type-tab py-2 px-3 rounded-lg text-sm font-semibold transition bg-white text-blue-600 shadow-sm';
+                    submitTxBtn.className = 'w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md shadow-blue-600/20 transition active:scale-[0.98] flex items-center justify-center gap-2';
+                    submitTxBtn.querySelector('span').textContent = 'সঞ্চয় যুক্ত করুন';
+                }
+
+                populateCategories(selectedType);
+            });
+        });
+
+        // নতুন লেনদেন সাবমিট
+        document.getElementById('transaction-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const type = txTypeInput.value;
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            const category = txCategorySelect.value;
+            const date = txDateInput.value;
+            const note = document.getElementById('tx-note').value.trim();
+
+            if (!amount || amount <= 0 || !date) {
+                showToast('অনুগ্রহ করে সঠিক পরিমাণ ও তারিখ দিন', '⚠️');
+                return;
+            }
+
+            const newTx = {
+                id: Date.now().toString(),
+                type,
+                amount,
+                category,
+                date,
+                note
+            };
+
+            transactions.unshift(newTx);
+            saveTransactions();
+
+            // যে মাসের তারিখ দেওয়া হয়েছে, সেই মাসে সুইচ করা
+            const txMonth = date.slice(0, 7);
+            if (monthSelector.value !== txMonth) {
+                monthSelector.value = txMonth;
+            }
+
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-note').value = '';
+
+            renderDashboard();
+            showToast('হিসাব সফলভাবে যুক্ত হয়েছে!');
+        });
+
+        // লেনদেন ডিলিট করা (দুই ধাপে নিশ্চিতকরণ - alert/confirm ছাড়া)
+        let pendingDeleteId = null;
+        function handleDeleteClick(id, btnElement) {
+            if (pendingDeleteId === id) {
+                transactions = transactions.filter(t => t.id !== id);
+                saveTransactions();
+                pendingDeleteId = null;
+                renderDashboard();
+                showToast('হিসাবটি মুছে ফেলা হয়েছে', '🗑️');
+            } else {
+                pendingDeleteId = id;
+                btnElement.innerHTML = `<span class="text-[11px] font-bold text-rose-600 px-1.5">নিশ্চিত?</span>`;
+                btnElement.classList.add('bg-rose-50', 'border', 'border-rose-200');
+                setTimeout(() => {
+                    if (pendingDeleteId === id) {
+                        pendingDeleteId = null;
+                        renderDashboard();
+                    }
+                }, 3000);
+            }
+        }
+
+        // মাস পরিবর্তন বাটনসমূহ
+        document.getElementById('prev-month-btn').addEventListener('click', () => {
+            const [y, m] = monthSelector.value.split('-').map(Number);
+            const date = new Date(y, m - 2, 1);
+            monthSelector.value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+            syncFormDateWithMonth();
+            renderDashboard();
+        });
+
+        document.getElementById('next-month-btn').addEventListener('click', () => {
+            const [y, m] = monthSelector.value.split('-').map(Number);
+            const date = new Date(y, m, 1);
+            monthSelector.value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+            syncFormDateWithMonth();
+            renderDashboard();
+        });
+
+        monthSelector.addEventListener('change', () => {
+            syncFormDateWithMonth();
+            renderDashboard();
+        });
+
+        function syncFormDateWithMonth() {
+            const selectedYM = monthSelector.value;
+            if (!txDateInput.value.startsWith(selectedYM)) {
+                txDateInput.value = `${selectedYM}-01`;
+            }
+        }
+
+        // ফিল্টার ও সার্চ ইভেন্ট
+        document.getElementById('filter-type').addEventListener('change', renderDashboard);
+        document.getElementById('search-tx').addEventListener('input', renderDashboard);
+
+        // ==========================================
+        // ৪. ড্যাশবোর্ড এবং চার্ট রেন্ডারিং
+        // ==========================================
+        function getMonthlyData() {
+            const selectedYM = monthSelector.value;
+            const monthTxs = transactions
+                .filter(t => t.date && t.date.startsWith(selectedYM))
+                .sort((a, b) => b.date.localeCompare(a.date));
+
+            let totalIncome = 0;
+            let totalExpense = 0;
+            let explicitSavings = 0;
+            const categoryMap = {};
+
+            monthTxs.forEach(tx => {
+                if (tx.type === 'income') {
+                    totalIncome += tx.amount;
+                } else if (tx.type === 'expense') {
+                    totalExpense += tx.amount;
+                    categoryMap[tx.category] = (categoryMap[tx.category] || 0) + tx.amount;
+                } else if (tx.type === 'savings') {
+                    explicitSavings += tx.amount;
+                }
+            });
+
+            // মোট সঞ্চয় ও অবশিষ্ট = (আয় - খরচ)
+            const netSavings = Math.max(0, totalIncome - totalExpense);
+            const savingsRate = totalIncome > 0 ? Math.round((netSavings / totalIncome) * 100) : 0;
+
+            return {
+                selectedYM,
+                monthTxs,
+                totalIncome,
+                totalExpense,
+                explicitSavings,
+                netSavings,
+                savingsRate,
+                categoryMap
+            };
+        }
+
+        function renderDashboard() {
+            const data = getMonthlyData();
+
+            // শিরোনাম ও সামারি কার্ড আপডেট
+            document.getElementById('display-month-title').textContent = `${formatBnMonth(data.selectedYM)}-এর হিসাব`;
+            document.getElementById('card-income').textContent = formatCurrency(data.totalIncome);
+            document.getElementById('card-expense').textContent = formatCurrency(data.totalExpense);
+            document.getElementById('card-savings').textContent = formatCurrency(data.netSavings);
+            document.getElementById('card-savings-sub').textContent = `আলাদা সঞ্চয় জমা: ${formatCurrency(data.explicitSavings)}`;
+            document.getElementById('card-rate').textContent = `${toBnDigits(data.savingsRate)}%`;
+            document.getElementById('card-rate-bar').style.width = `${Math.min(100, Math.max(0, data.savingsRate))}%`;
+
+            // খাতভিত্তিক খরচের প্রোগ্রেস বার রেন্ডার
+            renderCategoryBreakdown(data.categoryMap, data.totalExpense);
+
+            // চার্ট আপডেট
+            renderCharts(data);
+
+            // লেনদেনের তালিকা রেন্ডার
+            renderTransactionList(data.monthTxs);
+        }
+
+        function getCategoryMeta(type, catName) {
+            const list = CATEGORIES[type] || [];
+            return list.find(c => c.name === catName) || { name: catName, color: '#64748b', icon: '📌' };
+        }
+
+        function renderCategoryBreakdown(categoryMap, totalExpense) {
+            const container = document.getElementById('category-breakdown-list');
+            document.getElementById('category-total-badge').textContent = `মোট খরচ: ${formatCurrency(totalExpense)}`;
+
+            const entries = Object.entries(categoryMap).sort((a, b) => b[1] - a[1]);
+
+            if (entries.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">এই মাসে এখনো কোনো খরচ যুক্ত করা হয়নি।</p>`;
+                return;
+            }
+
+            container.innerHTML = entries.map(([catName, amount]) => {
+                const meta = getCategoryMeta('expense', catName);
+                const percent = totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0;
+                return `
+                    <div>
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                                <span>${meta.icon}</span>
+                                <span>${catName}</span>
+                            </span>
+                            <span class="font-bold text-slate-800">${formatCurrency(amount)} <span class="text-slate-400 font-normal">(${toBnDigits(percent)}%)</span></span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-500" style="width: ${percent}%; background-color: ${meta.color};"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderCharts(data) {
+            const entries = Object.entries(data.categoryMap).sort((a, b) => b[1] - a[1]);
+            const doughnutEmpty = document.getElementById('doughnut-empty');
+
+            // ১. Doughnut Chart (খরচের খাতসমূহ)
+            const dCtx = document.getElementById('expenseDoughnutChart').getContext('2d');
+            if (doughnutChart) doughnutChart.destroy();
+
+            if (entries.length === 0) {
+                doughnutEmpty.classList.remove('hidden');
+            } else {
+                doughnutEmpty.classList.add('hidden');
+                const labels = entries.map(e => e[0]);
+                const values = entries.map(e => e[1]);
+                const colors = labels.map(name => getCategoryMeta('expense', name).color);
+
+                doughnutChart = new Chart(dCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: values,
+                            backgroundColor: colors,
+                            borderWidth: 2,
+                            borderColor: '#ffffff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '62%',
+                        animation: { duration: 400 },
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    font: { family: 'Hind Siliguri', size: 11 },
+                                    boxWidth: 10,
+                                    padding: 10
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(ctx) {
+                                        return ` ${ctx.label}: ${formatCurrency(ctx.raw)}`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // ২. Bar Chart (আয় বনাম খরচ বনাম সঞ্চয়)
+            const bCtx = document.getElementById('comparisonBarChart').getContext('2d');
+            if (barChart) barChart.destroy();
+
+            barChart = new Chart(bCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['মোট আয়', 'মোট খরচ', 'নিট সঞ্চয়', 'আলাদা সঞ্চয়'],
+                    datasets: [{
+                        label: 'টাকা (৳)',
+                        data: [data.totalIncome, data.totalExpense, data.netSavings, data.explicitSavings],
+                        backgroundColor: ['#10b981', '#f43f5e', '#3b82f6', '#8b5cf6'],
+                        borderRadius: 8,
+                        maxBarThickness: 42
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 400 },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    return ` পরিমাণ: ${formatCurrency(ctx.raw)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                font: { family: 'Hind Siliguri', size: 10 },
+                                callback: (val) => toBnDigits(val)
+                            }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { family: 'Hind Siliguri', size: 11, weight: '600' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderTransactionList(monthTxs) {
+            const container = document.getElementById('transaction-list');
+            const filterType = document.getElementById('filter-type').value;
+            const searchQuery = document.getElementById('search-tx').value.trim().toLowerCase();
+
+            const filtered = monthTxs.filter(tx => {
+                const matchType = filterType === 'all' || tx.type === filterType;
+                const matchQuery = !searchQuery || 
+                    tx.category.toLowerCase().includes(searchQuery) || 
+                    (tx.note && tx.note.toLowerCase().includes(searchQuery));
+                return matchType && matchQuery;
+            });
+
+            document.getElementById('tx-count-subtitle').textContent = `মোট ${toBnDigits(filtered.length)}টি লেনদেন পাওয়া গেছে`;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="py-10 text-center">
+                        <p class="text-3xl mb-2">🧾</p>
+                        <p class="text-sm font-semibold text-slate-600">কোনো লেনদেনের হিসাব পাওয়া যায়নি</p>
+                        <p class="text-xs text-slate-400 mt-1">উপরের ফর্ম থেকে নতুন আয়, খরচ বা সঞ্চয় যোগ করুন।</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(tx => {
+                const meta = getCategoryMeta(tx.type, tx.category);
+                let badgeHtml = '';
+                let amountColor = '';
+                let sign = '';
+
+                if (tx.type === 'income') {
+                    badgeHtml = `<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">আয়</span>`;
+                    amountColor = 'text-emerald-600';
+                    sign = '+';
+                } else if (tx.type === 'expense') {
+                    badgeHtml = `<span class="text-[10px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full">খরচ</span>`;
+                    amountColor = 'text-rose-600';
+                    sign = '-';
+                } else {
+                    badgeHtml = `<span class="text-[10px] font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">সঞ্চয়</span>`;
+                    amountColor = 'text-blue-600';
+                    sign = '★';
+                }
+
+                return `
+                    <div class="py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 px-2 rounded-xl transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-lg shrink-0">
+                                ${meta.icon}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <p class="text-sm font-bold text-slate-800 truncate">${tx.category}</p>
+                                    ${badgeHtml}
+                                </div>
+                                <p class="text-xs text-slate-500 truncate mt-0.5">
+                                    ${formatBnDate(tx.date)} ${tx.note ? `• <span class="text-slate-600">${tx.note}</span>` : ''}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <span class="text-sm sm:text-base font-bold ${amountColor}">${sign} ${formatCurrency(tx.amount)}</span>
+                            <button onclick="handleDeleteClick('${tx.id}', this)" title="মুছে ফেলুন"
+                                class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // ৫. মাসিক PDF রিপোর্ট জেনারেশন (গ্রাফসহ)
+        // ==========================================
+        document.getElementById('download-pdf-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('download-pdf-btn');
+            const originalHtml = btn.innerHTML;
+            
+            btn.disabled = true;
+            btn.innerHTML = `<span>PDF তৈরি হচ্ছে, অপেক্ষা করুন...</span>`;
+
+            try {
+                const data = getMonthlyData();
+                const bnMonthLabel = formatBnMonth(data.selectedYM);
+                const todayStr = formatBnDate(new Date().toISOString().slice(0, 10));
+
+                // PDF টেমপ্লেট ডাটা বসানো
+                document.getElementById('pdf-month-subtitle').textContent = `রিপোর্টের মাস: ${bnMonthLabel}`;
+                document.getElementById('pdf-generated-date').textContent = todayStr;
+                document.getElementById('pdf-income').textContent = formatCurrency(data.totalIncome);
+                document.getElementById('pdf-expense').textContent = formatCurrency(data.totalExpense);
+                document.getElementById('pdf-savings').textContent = formatCurrency(data.netSavings);
+                document.getElementById('pdf-rate').textContent = `${toBnDigits(data.savingsRate)}%`;
+
+                // চার্ট ক্যানভাস থেকে ছবি নিয়ে বসানো
+                const dCanvas = document.getElementById('expenseDoughnutChart');
+                const bCanvas = document.getElementById('comparisonBarChart');
+                document.getElementById('pdf-doughnut-img').src = dCanvas.toDataURL('image/png', 1.0);
+                document.getElementById('pdf-bar-img').src = bCanvas.toDataURL('image/png', 1.0);
+
+                // খাতভিত্তিক খরচের টেবিল
+                const catEntries = Object.entries(data.categoryMap).sort((a, b) => b[1] - a[1]);
+                const catTbody = document.getElementById('pdf-category-tbody');
+                if (catEntries.length === 0) {
+                    catTbody.innerHTML = `<tr><td colspan="3" style="padding: 8px; border: 1px solid #cbd5e1; text-align: center; color: #64748b;">এই মাসে কোনো খরচের তথ্য নেই</td></tr>`;
+                } else {
+                    catTbody.innerHTML = catEntries.map(([cat, amt]) => {
+                        const pct = data.totalExpense > 0 ? Math.round((amt / data.totalExpense) * 100) : 0;
+                        return `
+                            <tr>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1;">${cat}</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 600;">${formatCurrency(amt)}</td>
+                                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right;">${toBnDigits(pct)}%</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+
+                // বিস্তারিত লেনদেনের টেবিল
+                const txTbody = document.getElementById('pdf-transactions-tbody');
+                if (data.monthTxs.length === 0) {
+                    txTbody.innerHTML = `<tr><td colspan="5" style="padding: 8px; border: 1px solid #cbd5e1; text-align: center; color: #64748b;">এই মাসে কোনো লেনদেন পাওয়া যায়নি</td></tr>`;
+                } else {
+                    txTbody.innerHTML = data.monthTxs.map(tx => {
+                        const typeLabel = tx.type === 'income' ? 'আয়' : (tx.type === 'expense' ? 'খরচ' : 'সঞ্চয়');
+                        const color = tx.type === 'income' ? '#059669' : (tx.type === 'expense' ? '#e11d48' : '#2563eb');
+                        return `
+                            <tr>
+                                <td style="padding: 6px 7px; border: 1px solid #cbd5e1;">${formatBnDate(tx.date)}</td>
+                                <td style="padding: 6px 7px; border: 1px solid #cbd5e1; font-weight: 600; color: ${color};">${typeLabel}</td>
+                                <td style="padding: 6px 7px; border: 1px solid #cbd5e1;">${tx.category}</td>
+                                <td style="padding: 6px 7px; border: 1px solid #cbd5e1;">${tx.note || '-'}</td>
+                                <td style="padding: 6px 7px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: ${color};">${formatCurrency(tx.amount)}</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+
+                // ছবি লোড হওয়ার জন্য সামান্য বিরতি দিয়ে html2canvas কল করা
+                await new Promise(r => setTimeout(r, 250));
+
+                const reportEl = document.getElementById('pdf-report-container');
+                const canvas = await html2canvas(reportEl, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff'
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'mm', 'a4');
+
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                const imgWidth = pdfWidth;
+                const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+                let heightLeft = imgHeight;
+                let position = 0;
+
+                pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+                heightLeft -= pdfHeight;
+
+                // লেনদেন বেশি হলে স্বয়ংক্রিয়ভাবে একাধিক পেজ যুক্ত হবে
+                while (heightLeft > 0) {
+                    position = heightLeft - imgHeight;
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+                    heightLeft -= pdfHeight;
+                }
+
+                pdf.save(`Amar_Hishab_${data.selectedYM}.pdf`);
+                showToast('মাসিক PDF রিপোর্ট ডাউনলোড হয়েছে!', '📄');
+            } catch (err) {
+                console.error('PDF তৈরিতে ত্রুটি:', err);
+                showToast('PDF তৈরি করতে সমস্যা হয়েছে', '⚠️');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            }
+        });
+
+        // ==========================================
+        // ৬. ব্যাকআপ, রিস্টোর ও ডেমো ডাটা
+        // ==========================================
+        const backupModal = document.getElementById('backup-modal');
+        document.getElementById('open-backup-btn').addEventListener('click', () => backupModal.classList.remove('hidden'));
+        document.getElementById('close-backup-btn').addEventListener('click', () => backupModal.classList.add('hidden'));
+
+        document.getElementById('export-json-btn').addEventListener('click', () => {
+            const blob = new Blob([JSON.stringify(transactions, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `amar_hishab_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('ব্যাকআপ ফাইল ডাউনলোড হয়েছে!');
+        });
+
+        document.getElementById('import-json-input').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const imported = JSON.parse(ev.target.result);
+                    if (Array.isArray(imported)) {
+                        transactions = imported;
+                        saveTransactions();
+                        renderDashboard();
+                        backupModal.classList.add('hidden');
+                        showToast('সফলভাবে ডাটা রিস্টোর হয়েছে!');
+                    } else {
+                        showToast('ভুল ফরম্যাটের ফাইল!', '⚠️');
+                    }
+                } catch {
+                    showToast('ফাইলটি পড়া সম্ভব হয়নি!', '⚠️');
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // নমুনা ডাটা লোড (নতুন ব্যবহারকারী চাইলে টেস্ট করার জন্য)
+        document.getElementById('load-demo-btn').addEventListener('click', () => {
+            const ym = monthSelector.value;
+            const sampleData = [
+                { id: 'd1', type: 'income', amount: 35000, category: 'বেতন / সম্মানী', date: `${ym}-01`, note: 'মাসিক বেতন' },
+                { id: 'd2', type: 'income', amount: 8000, category: 'ফ্রিল্যান্সিং / ব্যবসা', date: `${ym}-05`, note: 'ওয়েব ডিজাইন প্রজেক্ট' },
+                { id: 'd3', type: 'expense', amount: 12000, category: 'বাসা ভাড়া ও বিল', date: `${ym}-03`, note: 'বাসা ভাড়া ও গ্যাস বিল' },
+                { id: 'd4', type: 'expense', amount: 6500, category: 'খাবার ও বাজার', date: `${ym}-07`, note: 'সাপ্তাহিক কাঁচাবাজার ও মুদি' },
+                { id: 'd5', type: 'expense', amount: 2400, category: 'যাতায়াত ও ভাড়া', date: `${ym}-10`, note: 'অফিস যাতায়াত ও রিকশা' },
+                { id: 'd6', type: 'expense', amount: 1200, category: 'মোবাইল ও ইন্টারনেট', date: `${ym}-11`, note: 'ওয়াইফাই বিল ও মোবাইল রিচার্জ' },
+                { id: 'd7', type: 'savings', amount: 5000, category: 'মাসিক ডিপিএস (DPS)', date: `${ym}-08`, note: 'ব্যাংক ডিপিএস জমা' }
+            ];
+            transactions = [...sampleData, ...transactions];
+            saveTransactions();
+            renderDashboard();
+            backupModal.classList.add('hidden');
+            showToast('নমুনা হিসাব যুক্ত করা হয়েছে!');
+        });
+
+        // অ্যাপ চালু করা
+        window.addEventListener('DOMContentLoaded', () => {
+            loadTransactions();
+            initDefaultDates();
+            populateCategories('expense');
+            renderDashboard();
+        });
+    </script>
+</body>
+</html>
+```
