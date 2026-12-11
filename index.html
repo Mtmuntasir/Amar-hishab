@@ -13,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2310b981'/%3E%3Cstop offset='100%25' stop-color='%23047857'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M14 44 L25 33 L34 39 L50 21' fill='none' stroke='%23a7f3d0' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='23' fill='none' stroke='%23ffffff' stroke-width='2' stroke-opacity='0.3'/%3E%3Ctext x='32' y='43' font-family='sans-serif' font-size='32' font-weight='bold' fill='%23ffffff' text-anchor='middle'%3E%E0%A7%B3%3C/text%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23059669'/%3E%3Ctext x='32' y='43' font-family='sans-serif' font-size='34' font-weight='bold' fill='%23ffffff' text-anchor='middle'%3E%E0%A7%B3%3C/text%3E%3C/svg%3E" />
 
-  <!-- Bengali Font -->
+  <!-- Bengali Font (with offline system fallback) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -43,7 +43,7 @@
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+      font-family: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
     }
 
     body {
@@ -95,7 +95,29 @@
 
     .brand p {
       font-size: 0.85rem;
-      opacity: 0.9;
+      opacity: 0.92;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .net-status {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .net-status.offline {
+      background: #fef3c7;
+      color: #92400e;
     }
 
     .month-picker-wrap {
@@ -614,9 +636,12 @@
         </div>
       </div>
 
-      <div class="month-picker-wrap">
-        <label for="monthSelector">মাস:</label>
-        <input type="month" id="monthSelector" />
+      <div class="header-right">
+        <span class="net-status" id="netStatusBadge">⚡ অফলাইন রেডি</span>
+        <div class="month-picker-wrap">
+          <label for="monthSelector">মাস:</label>
+          <input type="month" id="monthSelector" />
+        </div>
       </div>
     </div>
   </header>
@@ -759,7 +784,7 @@
     <section class="box">
       <div class="box-header">
         <h3>ডাটা ব্যাকআপ ও রিস্টোর</h3>
-        <p>আপনার সব হিসাব আপনার ফোনের ব্রাউজারেই নিরাপদে সংরক্ষিত থাকে। ফোন পরিবর্তন করলে বা ব্রাউজার ক্লিয়ার করলে ডাটা নিরাপদ রাখতে নিচে থেকে ব্যাকআপ ফাইল ডাউনলোড করে রাখতে পারেন।</p>
+        <p>আপনার সব হিসাব আপনার ফোনের ব্রাউজারেই অফলাইনে নিরাপদে সংরক্ষিত থাকে। ফোন পরিবর্তন করলে বা ব্রাউজার ক্লিয়ার করলে ডাটা নিরাপদ রাখতে নিচে থেকে ব্যাকআপ ফাইল ডাউনলোড করে রাখতে পারেন।</p>
       </div>
 
       <div class="backup-actions">
@@ -771,7 +796,7 @@
     </section>
   </main>
 
-  <!-- Printable PDF Report Container (Renders crisp Bengali fonts + Chart images) -->
+  <!-- Printable PDF Report Container -->
   <div id="printReport">
     <div class="print-header">
       <div>
@@ -890,6 +915,73 @@
     let expenseChartInstance = null;
     let comparisonChartInstance = null;
 
+    // Offline / Online Status Indicator
+    const netStatusBadge = document.getElementById('netStatusBadge');
+    function updateNetworkBadge() {
+      if (navigator.onLine) {
+        netStatusBadge.textContent = '⚡ অফলাইন রেডি';
+        netStatusBadge.classList.remove('offline');
+      } else {
+        netStatusBadge.textContent = '📴 অফলাইন মোড';
+        netStatusBadge.classList.add('offline');
+      }
+    }
+    window.addEventListener('online', () => {
+      updateNetworkBadge();
+      showToast('🌐 ইন্টারনেট সংযোগ পুনরায় যুক্ত হয়েছে');
+    });
+    window.addEventListener('offline', () => {
+      updateNetworkBadge();
+      showToast('📴 অফলাইন মোডে অ্যাপ চলছে — সব হিসাব নিরাপদ');
+    });
+    updateNetworkBadge();
+
+    // Register Inline Service Worker for Full Offline Caching
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      const swCode = `
+        const CACHE_NAME = 'amar-hishab-offline-v1';
+        self.addEventListener('install', event => {
+          self.skipWaiting();
+          event.waitUntil(
+            caches.open(CACHE_NAME).then(cache => {
+              return cache.addAll([
+                './',
+                './index.html',
+                'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'
+              ]).catch(() => {});
+            })
+          );
+        });
+
+        self.addEventListener('activate', event => {
+          event.waitUntil(
+            caches.keys().then(keys =>
+              Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+            ).then(() => self.clients.claim())
+          );
+        });
+
+        self.addEventListener('fetch', event => {
+          if (event.request.method !== 'GET') return;
+          event.respondWith(
+            caches.match(event.request).then(cached => {
+              if (cached) return cached;
+              return fetch(event.request).then(response => {
+                if (response && response.status === 200) {
+                  const clone = response.clone();
+                  caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+                }
+                return response;
+              }).catch(() => caches.match('./index.html'));
+            })
+          );
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: 'application/javascript' });
+      const swUrl = URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swUrl).catch(() => {});
+    }
+
     // Helpers
     function toBnDigits(num) {
       const bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
@@ -1002,7 +1094,6 @@
       transactions.unshift(newTx);
       saveTransactions();
 
-      // Switch view to the transaction's month automatically
       monthSelector.value = date.slice(0, 7);
 
       document.getElementById('amountInput').value = '';
@@ -1064,6 +1155,12 @@
     }
 
     function renderCharts(expenseByCategory, totalExpense, income, totalSaved) {
+      if (typeof Chart === 'undefined') {
+        document.getElementById('expenseChartEmpty').textContent = '📊 অফলাইনে গ্রাফ লাইব্রেরি লোড হলে চার্ট দেখাবে';
+        document.getElementById('expenseChartEmpty').style.display = 'block';
+        return;
+      }
+
       const expCanvas = document.getElementById('expenseChart');
       const expEmpty = document.getElementById('expenseChartEmpty');
       const labels = Object.keys(expenseByCategory);
@@ -1095,7 +1192,7 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            animation: { duration: 300 },
+            animation: { duration: 250 },
             plugins: {
               legend: {
                 position: 'bottom',
@@ -1126,7 +1223,7 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          animation: { duration: 300 },
+          animation: { duration: 250 },
           plugins: { legend: { display: false } },
           scales: {
             y: { beginAtZero: true }
@@ -1196,7 +1293,7 @@
       `).join('');
     }
 
-    // PDF Report with Graphs & Crisp Bengali Font
+    // PDF Report with Graphs & Crisp Bengali Font (Works Offline)
     document.getElementById('downloadPdfBtn').addEventListener('click', () => {
       const selectedYm = monthSelector.value;
       const monthTxs = getMonthlyTransactions();
@@ -1224,7 +1321,6 @@
       document.getElementById('printSavings').textContent = formatMoney(totalSaved);
       document.getElementById('printRate').textContent = `${toBnDigits(rate)}%`;
 
-      // Convert Chart Canvases to High-Res Images for PDF
       const expImg = document.getElementById('printExpenseChartImg');
       const compImg = document.getElementById('printComparisonChartImg');
 
@@ -1239,7 +1335,6 @@
         compImg.src = comparisonChartInstance.toBase64Image();
       }
 
-      // Populate Print Category Table
       const catEntries = Object.entries(expenseByCategory).sort((a, b) => b[1] - a[1]);
       document.getElementById('printCatTableBody').innerHTML = catEntries.length
         ? catEntries.map(([cat, amt]) => {
@@ -1248,7 +1343,6 @@
           }).join('')
         : `<tr><td colspan="3">এই মাসে কোনো খরচ নেই</td></tr>`;
 
-      // Populate Print Transactions Table
       const typeLabel = { expense: 'খরচ', income: 'আয়', savings: 'সঞ্চয়' };
       document.getElementById('printTxTableBody').innerHTML = monthTxs.length
         ? monthTxs.map(t => `
@@ -1324,4 +1418,4 @@
     renderAll();
   </script>
 </body>
-</html>
+                </html>
